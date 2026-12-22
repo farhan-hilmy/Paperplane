@@ -1,0 +1,32 @@
+{{define "content"}}
+<h1>Check your draft</h1>
+<p class="lead">This is what {{.Platform.Name}} has saved. It is <strong>not published yet</strong>.</p>
+
+{{if .Error}}<div class="error-box" role="alert"><p>{{.Error}}</p></div>{{end}}
+
+<dl class="record">
+  <dt>Title</dt><dd>{{.Draft.Title}}</dd>
+  <dt>Authors</dt>
+  <dd><ul class="plain">{{range .Draft.Authors}}<li>{{.Name}}{{if .Affiliation}} <span class="muted">({{.Affiliation}})</span>{{end}}</li>{{end}}</ul></dd>
+  <dt>Description</dt><dd class="prewrap">{{.Draft.Description}}</dd>
+  <dt>Upload type</dt><dd>{{.Draft.TypeLabel}}</dd>
+  <dt>License</dt><dd>{{.Draft.License}}</dd>
+  {{if .Draft.Keywords}}<dt>Keywords</dt><dd>{{join .Draft.Keywords ", "}}</dd>{{end}}
+  <dt>Files</dt>
+  <dd>{{if .Draft.Files}}<ul class="plain">{{range .Draft.Files}}<li>{{.Name}} <span class="muted">({{bytes .Size}})</span></li>{{end}}</ul>{{else}}<span class="field-error">No files. A record needs at least one file.</span>{{end}}</dd>
+  {{if .Draft.ReservedDOI}}<dt>Reserved DOI</dt><dd><code>{{.Draft.ReservedDOI}}</code> <span class="muted">(becomes active when published)</span></dd>{{end}}
+</dl>
+
+<p><a href="{{.Draft.EditURL}}" target="_blank" rel="noopener">Open the draft on {{.Platform.Name}}</a> to see it there or edit details Paperplane does not cover yet. Reload this page after editing.</p>
+
+<form method="post" action="/p/{{.Platform.ID}}/drafts/{{.Draft.Ref.ID}}/publish" class="publish-box">
+  <h2>Publish</h2>
+  <p>Publishing is <strong>permanent</strong>. The record and its DOI cannot be deleted afterwards. You can still publish new versions later.</p>
+  <label class="checkbox"><input type="checkbox" name="confirm" value="yes" required> I have checked the draft and want to publish it permanently.</label>
+  <button type="submit" {{if not .Draft.Files}}disabled{{end}}>Publish to {{.Platform.Name}}</button>
+</form>
+
+<form method="post" action="/p/{{.Platform.ID}}/drafts/{{.Draft.Ref.ID}}/discard" class="discard" data-confirm="Delete this draft? Nothing has been published.">
+  <button type="submit" class="secondary danger">Discard draft</button>
+</form>
+{{end}}

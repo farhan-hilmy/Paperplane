@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · Paperplane</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">Paperplane</a>
+  {{if .Sandbox}}
+  <span class="env env-sandbox">Sandbox: test records only, DOIs are not real</span>
+  {{else}}
+  <span class="env env-live">Live repository: published records are permanent</span>
+  {{end}}
+</header>
+<main>
+{{if .Notice}}<p class="notice">{{.Notice}}</p>{{end}}
+{{block "content" .}}{{end}}
+</main>
+</body>
+</html>

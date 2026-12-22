@@ -1,0 +1,77 @@
+{{define "content"}}
+<h1>Upload your work</h1>
+<p class="lead">Fill in the form once. Paperplane saves a <strong>draft</strong> first so you can check it. Nothing is published until you confirm.</p>
+
+{{if .ErrorList}}
+<div class="error-box" role="alert">
+  <p><strong>The upload could not be saved.</strong></p>
+  <ul>{{range .ErrorList}}<li>{{.}}</li>{{end}}</ul>
+</div>
+{{end}}
+
+<form method="post" action="/uploads" enctype="multipart/form-data" id="upload-form" data-max-bytes="{{.MaxBytes}}">
+  <fieldset>
+    <legend>Primary repository</legend>
+    <p class="hint">This repository mints the DOI people should cite. Copies on other platforms will link back to it instead of getting their own DOI, so citations are not split.</p>
+    {{range .Publishers}}
+    <label class="radio"><input type="radio" name="primary" value="{{.ID}}" {{if eq .ID $.Form.Primary}}checked{{end}}> {{.Name}}</label>
+    {{end}}
+    {{with .Errors.primary}}<p class="field-error">{{.}}</p>{{end}}
+  </fieldset>
+
+  <label for="title">Title</label>
+  <input id="title" name="title" value="{{.Form.Title}}" required maxlength="500">
+  {{with .Errors.title}}<p class="field-error">{{.}}</p>{{end}}
+
+  <fieldset>
+    <legend>Authors</legend>
+    <p class="hint">Write names as "Family, Given", e.g. "Curie, Marie".</p>
+    <div id="authors">
+      {{range $i, $a := .Form.Authors}}
+      <div class="author-row">
+        <input name="author_name" placeholder="Family, Given" value="{{$a.Name}}" aria-label="Author name" {{if eq $i 0}}required{{end}}>
+        <input name="author_affiliation" placeholder="Affiliation (optional)" value="{{$a.Affiliation}}" aria-label="Affiliation">
+        <button type="button" class="remove-author" aria-label="Remove author">×</button>
+      </div>
+      {{end}}
+    </div>
+    <button type="button" id="add-author" class="secondary">+ Add author</button>
+    {{with .Errors.authors}}<p class="field-error">{{.}}</p>{{end}}
+  </fieldset>
+
+  <label for="description">Description</label>
+  <textarea id="description" name="description" rows="7" required>{{.Form.Description}}</textarea>
+  <p class="hint">Plain text. Leave a blank line between paragraphs.</p>
+  {{with .Errors.description}}<p class="field-error">{{.}}</p>{{end}}
+
+  <div class="two-col">
+    <div>
+      <label for="type">Upload type</label>
+      <select id="type" name="type">
+        {{range .WorkTypes}}<option value="{{.Value}}" {{if eq .Value $.Form.Type}}selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+      {{with .Errors.type}}<p class="field-error">{{.}}</p>{{end}}
+    </div>
+    <div>
+      <label for="license">License</label>
+      <select id="license" name="license">
+        {{range .Licenses}}<option value="{{.Value}}" {{if eq .Value $.Form.License}}selected{{end}}>{{.Label}}</option>{{end}}
+      </select>
+      {{with .Errors.license}}<p class="field-error">{{.}}</p>{{end}}
+    </div>
+  </div>
+
+  <label for="keywords">Keywords <span class="optional">(optional)</span></label>
+  <input id="keywords" name="keywords" value="{{.Form.Keywords}}" placeholder="e.g. climate, remote sensing">
+  <p class="hint">Separate keywords with commas.</p>
+  {{with .Errors.keywords}}<p class="field-error">{{.}}</p>{{end}}
+
+  <label for="file">File</label>
+  <input id="file" type="file" name="file" required>
+  <p class="hint">Up to {{bytes .MaxBytes}}.</p>
+  <p class="field-error" id="file-error" {{if not .Errors.file}}hidden{{end}}>{{.Errors.file}}</p>
+
+  <button type="submit" id="submit">Save as draft</button>
+  <p class="hint" id="uploading" hidden>Uploading… keep this page open.</p>
+</form>
+{{end}}

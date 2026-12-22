@@ -1,0 +1,16 @@
+{{define "content"}}
+<h1>Published</h1>
+<p class="lead"><strong>{{.Draft.Title}}</strong> is now public on {{.Platform.Name}}.</p>
+
+<dl class="record">
+  {{if .Draft.Record.DOI}}
+  <dt>DOI</dt>
+  <dd><a href="https://doi.org/{{.Draft.Record.DOI}}" target="_blank" rel="noopener"><code>{{.Draft.Record.DOI}}</code></a>
+    {{if .Sandbox}}<br><span class="muted">Sandbox DOIs are for testing and do not resolve on doi.org.</span>{{end}}</dd>
+  {{end}}
+  <dt>Record</dt>
+  <dd><a href="{{.Draft.Record.URL}}" target="_blank" rel="noopener">{{.Draft.Record.URL}}</a></dd>
+</dl>
+
+<p><a href="/">Upload another work</a></p>
+{{end}}

@@ -1,0 +1,14 @@
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+
+# Build output
+/paperplane
+/paperplane.exe
+/bin/
+*.test
+*.out
+
+# Local browser-automation output
+/.playwright-mcp/
