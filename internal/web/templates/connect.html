@@ -1,0 +1,43 @@
+{{define "content"}}
+<h1>Accounts</h1>
+<p class="lead">Connect each repository with a personal access token. Paperplane stores tokens encrypted on this computer, never shows them again, and never logs them.</p>
+
+{{range .Platforms}}
+<section class="account">
+  <h2>{{.P.Name}}</h2>
+
+  {{if .Error}}<div class="error-box" role="alert"><p>{{.Error}}</p></div>{{end}}
+
+  {{if .Status.FromEnv}}
+    <p class="status ok">Connected with the token in <code>{{.Status.EnvVar}}</code> (environment or <code>.env</code>).</p>
+    <p class="hint">To manage this account here instead, remove <code>{{.Status.EnvVar}}</code> from your environment and <code>.env</code>, then restart Paperplane.</p>
+  {{else if .Status.Connected}}
+    <p class="status ok">Connected{{if .Status.Account}} as <strong>{{.Status.Account}}</strong>{{end}}
+      <span class="muted">since {{.Status.ConnectedAt.Format "2 Jan 2006 15:04 MST"}}</span></p>
+    <form method="post" action="/connect/{{.P.ID}}/disconnect" data-confirm="Disconnect this account? Paperplane will delete its stored token.">
+      <button type="submit" class="secondary danger">Disconnect</button>
+    </form>
+    <details class="replace">
+      <summary>Replace the token</summary>
+      {{template "token-form" .}}
+    </details>
+  {{else}}
+    <p class="status">Not connected.</p>
+    {{template "token-form" .}}
+  {{end}}
+</section>
+{{end}}
+{{end}}
+
+{{define "token-form"}}
+<ol class="steps">
+  <li><a href="{{.Help.CreateURL}}" target="_blank" rel="noopener">Create a personal access token</a> on {{.P.Name}}.</li>
+  <li>Tick the scopes {{range $i, $s := .Help.Scopes}}{{if $i}} and {{end}}<code>{{$s}}</code>{{end}}. Paperplane cannot check scopes in advance; a missing one shows up as an error on your first upload.</li>
+  <li>Paste the token below.</li>
+</ol>
+<form method="post" action="/connect/{{.P.ID}}" class="token-form">
+  <label for="token-{{.P.ID}}">Access token</label>
+  <input id="token-{{.P.ID}}" name="token" type="password" autocomplete="off" spellcheck="false" required maxlength="4096">
+  <button type="submit">Connect</button>
+</form>
+{{end}}

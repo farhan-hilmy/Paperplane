@@ -2,6 +2,10 @@
 <h1>Upload your work</h1>
 <p class="lead">Fill in the form once. Paperplane saves a <strong>draft</strong> first so you can check it. Nothing is published until you confirm.</p>
 
+{{range .NotConnected}}
+<div class="warn-box"><p>Your {{.Name}} account is not connected yet. <a href="/connect">Connect it</a> before uploading.</p></div>
+{{end}}
+
 {{if .ErrorList}}
 <div class="error-box" role="alert">
   <p><strong>The upload could not be saved.</strong></p>

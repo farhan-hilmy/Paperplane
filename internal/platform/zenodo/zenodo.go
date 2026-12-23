@@ -26,23 +26,34 @@ const (
 	userAgent     = "Paperplane/0.1 (+https://github.com/farhan-hilmy/Paperplane)"
 )
 
+// TokenFunc returns the current access token, or a zero String when no
+// account is connected. It is called for every request, so connecting or
+// disconnecting takes effect immediately.
+type TokenFunc func() secret.String
+
+// StaticToken returns a TokenFunc that always returns tok.
+func StaticToken(tok secret.String) TokenFunc { return func() secret.String { return tok } }
+
 type Client struct {
-	base  *url.URL
-	token secret.String
-	http  *http.Client
+	base   *url.URL
+	tokens TokenFunc
+	http   *http.Client
 }
 
-var _ publish.Publisher = (*Client)(nil)
+var (
+	_ publish.Publisher   = (*Client)(nil)
+	_ publish.Connectable = (*Client)(nil)
+)
 
 // New returns a Zenodo client for baseURL (SandboxURL or ProductionURL).
 // httpClient may be nil.
-func New(baseURL string, token secret.String, httpClient *http.Client) (*Client, error) {
+func New(baseURL string, tokens TokenFunc, httpClient *http.Client) (*Client, error) {
 	u, err := url.Parse(strings.TrimRight(baseURL, "/"))
 	if err != nil || u.Scheme == "" || u.Host == "" {
 		return nil, fmt.Errorf("zenodo: invalid base URL %q", baseURL)
 	}
-	if token.IsZero() {
-		return nil, errors.New("zenodo: no access token configured")
+	if tokens == nil {
+		return nil, errors.New("zenodo: no token source")
 	}
 	if httpClient == nil {
 		httpClient = &http.Client{Transport: &http.Transport{
@@ -54,7 +65,7 @@ func New(baseURL string, token secret.String, httpClient *http.Client) (*Client,
 			ForceAttemptHTTP2:     true,
 		}}
 	}
-	return &Client{base: u, token: token, http: httpClient}, nil
+	return &Client{base: u, tokens: tokens, http: httpClient}, nil
 }
 
 func (c *Client) ID() string     { return "zenodo" }
@@ -237,6 +248,10 @@ func (c *Client) depositionURL(id, suffix string) (string, error) {
 }
 
 func (c *Client) doJSON(ctx context.Context, op, method, u string, in, out any) error {
+	return c.doJSONWith(ctx, c.tokens(), op, method, u, in, out)
+}
+
+func (c *Client) doJSONWith(ctx context.Context, tok secret.String, op, method, u string, in, out any) error {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -252,13 +267,20 @@ func (c *Client) doJSON(ctx context.Context, op, method, u string, in, out any) 
 	if in != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	return c.do(req, op, out)
+	return c.doWith(req, tok, op, out)
 }
 
-// do sends req with the token and decodes a JSON response into out (if not nil).
-// Non-2xx responses become *publish.APIError.
 func (c *Client) do(req *http.Request, op string, out any) error {
-	req.Header.Set("Authorization", "Bearer "+c.token.Reveal())
+	return c.doWith(req, c.tokens(), op, out)
+}
+
+// doWith sends req with tok and decodes a JSON response into out (if not nil).
+// Non-2xx responses become *publish.APIError.
+func (c *Client) doWith(req *http.Request, tok secret.String, op string, out any) error {
+	if tok.IsZero() {
+		return publish.ErrNotConnected
+	}
+	req.Header.Set("Authorization", "Bearer "+tok.Reveal())
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", userAgent)
 

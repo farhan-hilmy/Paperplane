@@ -65,6 +65,9 @@ func newFake(t *testing.T) *fakeZenodo {
 		f.writeDeposition(w)
 	})
 	mux.HandleFunc("GET /api/deposit/depositions/42", func(w http.ResponseWriter, r *http.Request) { f.writeDeposition(w) })
+	mux.HandleFunc("GET /api/me", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"id":65832,"email":"marie@example.org","roles":[]}`))
+	})
 	mux.HandleFunc("POST /api/deposit/depositions/42/actions/publish", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.published = true
@@ -144,7 +147,7 @@ func sampleWork() publish.Work {
 
 func TestFullFlow(t *testing.T) {
 	f := newFake(t)
-	c, err := New(f.srv.URL, secret.New(testToken), nil)
+	c, err := New(f.srv.URL, StaticToken(secret.New(testToken)), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +220,7 @@ func TestFullFlow(t *testing.T) {
 
 func TestBadTokenIsUnauthorized(t *testing.T) {
 	f := newFake(t)
-	c, _ := New(f.srv.URL, secret.New("wrong"), nil)
+	c, _ := New(f.srv.URL, StaticToken(secret.New("wrong")), nil)
 	_, err := c.CreateDraft(context.Background())
 	if !errors.Is(err, publish.ErrUnauthorized) {
 		t.Fatalf("err = %v, want ErrUnauthorized", err)
@@ -229,7 +232,7 @@ func TestBadTokenIsUnauthorized(t *testing.T) {
 
 func TestFieldErrorsAreParsed(t *testing.T) {
 	f := newFake(t)
-	c, _ := New(f.srv.URL, secret.New(testToken), nil)
+	c, _ := New(f.srv.URL, StaticToken(secret.New(testToken)), nil)
 	err := c.SetMetadata(context.Background(), publish.DraftRef{ID: "42"}, publish.Work{})
 	var aerr *publish.APIError
 	if !errors.As(err, &aerr) || aerr.Status != 400 || len(aerr.FieldErrors) != 1 ||
@@ -244,7 +247,7 @@ func TestTokenNotSentToForeignUploadHost(t *testing.T) {
 		t.Errorf("request reached foreign host with Authorization %q", r.Header.Get("Authorization"))
 	}))
 	defer foreign.Close()
-	c, _ := New(f.srv.URL, secret.New(testToken), nil)
+	c, _ := New(f.srv.URL, StaticToken(secret.New(testToken)), nil)
 	err := c.UploadFile(context.Background(), publish.DraftRef{ID: "42", UploadURL: foreign.URL + "/bucket"}, "a.txt", strings.NewReader("x"), 1)
 	if err == nil {
 		t.Fatal("expected an error for a foreign upload URL")
@@ -253,7 +256,7 @@ func TestTokenNotSentToForeignUploadHost(t *testing.T) {
 
 func TestNonNumericDraftIDIsRejected(t *testing.T) {
 	f := newFake(t)
-	c, _ := New(f.srv.URL, secret.New(testToken), nil)
+	c, _ := New(f.srv.URL, StaticToken(secret.New(testToken)), nil)
 	for _, id := range []string{"", "../../user", "42/actions/publish", "abc"} {
 		if _, err := c.GetDraft(context.Background(), id); !errors.Is(err, publish.ErrNotFound) {
 			t.Errorf("GetDraft(%q) err = %v, want ErrNotFound", id, err)
@@ -263,7 +266,7 @@ func TestNonNumericDraftIDIsRejected(t *testing.T) {
 
 func TestDiscard(t *testing.T) {
 	f := newFake(t)
-	c, _ := New(f.srv.URL, secret.New(testToken), nil)
+	c, _ := New(f.srv.URL, StaticToken(secret.New(testToken)), nil)
 	if err := c.DiscardDraft(context.Background(), publish.DraftRef{ID: "42"}); err != nil || !f.deleted {
 		t.Fatalf("err = %v, deleted = %v", err, f.deleted)
 	}

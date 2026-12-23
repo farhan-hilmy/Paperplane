@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -17,7 +18,13 @@ import (
 type Config struct {
 	Addr         string
 	MaxFileBytes int64
+	// DataDir holds the encrypted token file (and the key file when
+	// SecretKey is not set).
+	DataDir   string
+	SecretKey secret.String
 
+	// ZenodoToken is optional: when set it overrides the account connected
+	// in the app.
 	ZenodoToken   secret.String
 	ZenodoBaseURL string
 }
@@ -26,10 +33,20 @@ type Config struct {
 func FromEnv() (Config, error) {
 	c := Config{
 		Addr:          getenv("PAPERPLANE_ADDR", "127.0.0.1:8080"),
+		DataDir:       os.Getenv("PAPERPLANE_DATA_DIR"),
+		SecretKey:     secret.New(strings.TrimSpace(os.Getenv("PAPERPLANE_SECRET_KEY"))),
 		ZenodoToken:   secret.New(strings.TrimSpace(os.Getenv("ZENODO_TOKEN"))),
 		ZenodoBaseURL: strings.TrimRight(getenv("ZENODO_BASE_URL", zenodo.SandboxURL), "/"),
 	}
 	var errs []error
+
+	if c.DataDir == "" {
+		dir, err := os.UserConfigDir()
+		if err != nil {
+			errs = append(errs, errors.New("cannot find a folder for Paperplane's data: set PAPERPLANE_DATA_DIR"))
+		}
+		c.DataDir = filepath.Join(dir, "Paperplane")
+	}
 
 	mb, err := strconv.ParseInt(getenv("PAPERPLANE_MAX_UPLOAD_MB", "500"), 10, 64)
 	if err != nil || mb <= 0 {
@@ -37,10 +54,6 @@ func FromEnv() (Config, error) {
 	}
 	c.MaxFileBytes = mb << 20
 
-	if c.ZenodoToken.IsZero() {
-		errs = append(errs, errors.New("ZENODO_TOKEN is not set: create a personal access token at "+
-			c.ZenodoBaseURL+"/account/settings/applications/tokens/new/ with the deposit:write and deposit:actions scopes"))
-	}
 	if c.ZenodoBaseURL == zenodo.ProductionURL && os.Getenv("PAPERPLANE_ALLOW_PRODUCTION") != "true" {
 		errs = append(errs, errors.New("ZENODO_BASE_URL points at production Zenodo, where publishing is permanent and DOIs are real: "+
 			"set PAPERPLANE_ALLOW_PRODUCTION=true to confirm"))

@@ -14,6 +14,8 @@ import (
 	"github.com/farhan-hilmy/Paperplane/internal/config"
 	"github.com/farhan-hilmy/Paperplane/internal/platform/zenodo"
 	"github.com/farhan-hilmy/Paperplane/internal/publish"
+	"github.com/farhan-hilmy/Paperplane/internal/secret"
+	"github.com/farhan-hilmy/Paperplane/internal/tokenstore"
 	"github.com/farhan-hilmy/Paperplane/internal/web"
 )
 
@@ -34,14 +36,29 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
-	zen, err := zenodo.New(cfg.ZenodoBaseURL, cfg.ZenodoToken, nil)
+	key, created, err := tokenstore.LoadKey(cfg.DataDir, cfg.SecretKey)
 	if err != nil {
 		return err
 	}
+	if created {
+		log.Info("created an encryption key for stored tokens", "dir", cfg.DataDir)
+	}
+	tokens, err := tokenstore.Open(cfg.DataDir, key, log)
+	if err != nil {
+		return err
+	}
+
+	var zen *zenodo.Client
+	zen, err = zenodo.New(cfg.ZenodoBaseURL, func() secret.String { return tokens.Token(zen.CredentialKey()) }, nil)
+	if err != nil {
+		return err
+	}
+	tokens.SetEnv(zen.CredentialKey(), cfg.ZenodoToken, "ZENODO_TOKEN")
+
 	// New platforms (OSF, Figshare, Dataverse) are added to this list.
 	publishers := []publish.Publisher{zen}
 
-	srv, err := web.New(web.Config{Publishers: publishers, MaxFileBytes: cfg.MaxFileBytes, Logger: log})
+	srv, err := web.New(web.Config{Publishers: publishers, Connections: tokens, MaxFileBytes: cfg.MaxFileBytes, Logger: log})
 	if err != nil {
 		return err
 	}

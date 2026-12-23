@@ -30,21 +30,28 @@ already sends it. The form will use it once a second platform exists.
 Requires Go 1.26+.
 
 ```sh
-cp .env.example .env   # then put your sandbox token in ZENODO_TOKEN
 go run ./cmd/paperplane
-# open http://127.0.0.1:8080
+# open http://127.0.0.1:8080, then Accounts to connect Zenodo
 ```
 
-Get a sandbox token at
+On the **Accounts** page, paste a personal access token created at
 <https://sandbox.zenodo.org/account/settings/applications/tokens/new/>
-with the scopes `deposit:write` and `deposit:actions`. Sandbox and production
-are separate sites with separate accounts and tokens.
+with the scopes `deposit:write` and `deposit:actions`. Paperplane checks the
+token with Zenodo, shows the account it belongs to, and stores it encrypted.
+Sandbox and production are separate sites with separate accounts and tokens.
+
+Zenodo does not report a token's scopes, so they cannot be checked in
+advance. If one is missing, the first upload fails with a message saying so.
+
+All settings are optional; see [.env.example](.env.example).
 
 | Variable | Default | |
 |---|---|---|
-| `ZENODO_TOKEN` | (required) | Personal access token. Never logged or shown. |
 | `ZENODO_BASE_URL` | `https://sandbox.zenodo.org` | Use `https://zenodo.org` for real records. |
 | `PAPERPLANE_ALLOW_PRODUCTION` | unset | Must be `true` when the base URL is production Zenodo. |
+| `ZENODO_TOKEN` | unset | Overrides the account connected on the Accounts page. |
+| `PAPERPLANE_DATA_DIR` | user config folder + `Paperplane` | Holds `tokens.json` (and `secret.key`). |
+| `PAPERPLANE_SECRET_KEY` | unset | Base64 of 32 bytes that encrypts stored tokens. Unset: a `secret.key` file is created. |
 | `PAPERPLANE_ADDR` | `127.0.0.1:8080` | There is no login yet, so keep it on localhost. |
 | `PAPERPLANE_MAX_UPLOAD_MB` | `500` | Largest file accepted. |
 
@@ -67,6 +74,7 @@ internal/publish/          platform-neutral model, Publisher interface, errors, 
 internal/platform/zenodo/  Zenodo client and metadata mapping
 internal/web/              handlers, streamed upload parsing, templates, static files
 internal/config/           environment and .env loading
+internal/tokenstore/       encrypted token storage (AES-256-GCM) with env overrides
 internal/secret/           token type that redacts itself in logs, fmt and JSON
 ```
 
@@ -76,7 +84,9 @@ internal/secret/           token type that redacts itself in logs, fmt and JSON
    `CreateDraft`, `UploadFile`, `SetMetadata`, `GetDraft`, `Publish`, `DiscardDraft`.
 2. Map `publish.Work` to the platform's metadata, and return `*publish.APIError` for API failures
    (401/403 then count as `publish.ErrUnauthorized`).
-3. Add it to the `publishers` list in `cmd/paperplane/main.go`.
+3. If users connect it with a token, also implement `publish.Connectable`
+   (`CredentialKey`, `TokenHelp`, `CheckToken`). The Accounts page picks it up.
+4. Add it to the `publishers` list in `cmd/paperplane/main.go`.
 
 The web layer only talks to the interface, so it needs no changes.
 
@@ -89,6 +99,12 @@ The web layer only talks to the interface, so it needs no changes.
   in logs, `fmt` and JSON. It is sent only to the configured Zenodo host;
   an upload URL on any other host is refused. Request logs record method,
   path, status and duration only.
+- **Stored tokens:** each token is encrypted with AES-256-GCM, bound to its
+  site (`zenodo@sandbox.zenodo.org`), so a sandbox token is never used against
+  production. Without `PAPERPLANE_SECRET_KEY`, the key lives in `secret.key`
+  next to `tokens.json`. That protects copies of the token file (backups,
+  sync folders), not someone who can read your whole profile. Set
+  `PAPERPLANE_SECRET_KEY` from a password manager for more.
 - **Safety:** POST forms are protected against cross-site requests
   (`http.CrossOriginProtection`). Publishing needs an explicit confirmation.
   Production Zenodo needs `PAPERPLANE_ALLOW_PRODUCTION=true`.
@@ -96,6 +112,6 @@ The web layer only talks to the interface, so it needs no changes.
 ## Roadmap
 
 - OSF (projects, components, file storage), then Figshare and Harvard Dataverse
-- OAuth login per platform instead of a personal token in `.env`
+- OAuth login per platform instead of pasting a personal access token
 - Upload history dashboard
 - Batch uploads and new versions of existing records

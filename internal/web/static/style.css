@@ -46,3 +46,12 @@ ul.plain { list-style: none; margin: 0; padding: 0; }
 .publish-box { border: 1px solid var(--line); border-radius: 8px; padding: 1rem; margin-top: 1.5rem; background: #fafbfc; }
 .discard { margin-top: 1rem; }
 code { background: var(--bg); padding: .05rem .3rem; border-radius: 4px; }
+.top nav { margin-left: auto; display: flex; gap: 1rem; }
+.top nav a { color: var(--accent); text-decoration: none; }
+.warn-box { background: var(--warn-bg); color: var(--warn-fg); border-radius: 8px; padding: .1rem 1rem; margin: 1rem 0; }
+.account { border: 1px solid var(--line); border-radius: 8px; padding: .4rem 1rem 1rem; margin-top: 1rem; }
+.status.ok::before { content: "● "; color: #2e7d32; }
+.steps { padding-left: 1.2rem; }
+.token-form button { margin-top: .8rem; }
+details.replace { margin-top: 1rem; }
+details.replace summary { cursor: pointer; color: var(--accent); }

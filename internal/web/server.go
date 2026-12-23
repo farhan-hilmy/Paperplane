@@ -24,7 +24,10 @@ var templateFS embed.FS
 var staticFS embed.FS
 
 type Config struct {
-	Publishers   []publish.Publisher
+	Publishers []publish.Publisher
+	// Connections stores tokens connected in the app. It may be nil when
+	// no publisher needs one.
+	Connections  Connections
 	MaxFileBytes int64
 	TempDir      string // "" means the OS temp dir
 	Logger       *slog.Logger
@@ -49,7 +52,7 @@ func New(cfg Config) (*Server, error) {
 		s.publishers[p.ID()] = p
 	}
 	funcs := template.FuncMap{"bytes": humanBytes, "join": strings.Join}
-	for _, page := range []string{"index.html", "preview.html", "result.html", "error.html"} {
+	for _, page := range []string{"index.html", "preview.html", "result.html", "error.html", "connect.html"} {
 		t, err := template.New("base.html").Funcs(funcs).ParseFS(templateFS, "templates/base.html", "templates/"+page)
 		if err != nil {
 			return nil, fmt.Errorf("web: parsing %s: %w", page, err)
@@ -71,6 +74,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /p/{platform}/drafts/{id}", s.handleDraft)
 	mux.HandleFunc("POST /p/{platform}/drafts/{id}/publish", s.handlePublish)
 	mux.HandleFunc("POST /p/{platform}/drafts/{id}/discard", s.handleDiscard)
+	mux.HandleFunc("GET /connect", s.handleConnectPage)
+	mux.HandleFunc("POST /connect/{platform}", s.handleConnect)
+	mux.HandleFunc("POST /connect/{platform}/disconnect", s.handleDisconnect)
 	return s.logRequests(http.NewCrossOriginProtection().Handler(mux))
 }
 
@@ -85,12 +91,14 @@ type layout struct {
 type indexView struct {
 	layout
 	Publishers []publish.Publisher
-	Form       formValues
-	Errors     map[string]string
-	ErrorList  []string
-	WorkTypes  []publish.Option
-	Licenses   []publish.Option
-	MaxBytes   int64
+	// NotConnected lists publishers whose account still has to be connected.
+	NotConnected []publish.Publisher
+	Form         formValues
+	Errors       map[string]string
+	ErrorList    []string
+	WorkTypes    []publish.Option
+	Licenses     []publish.Option
+	MaxBytes     int64
 }
 
 type draftView struct {
@@ -129,20 +137,24 @@ func (s *Server) newIndexView(fv formValues) indexView {
 	if fv.License == "" {
 		fv.License = "cc-by-4.0"
 	}
-	var primaries []publish.Publisher
+	var primaries, notConnected []publish.Publisher
 	for _, p := range s.cfg.Publishers {
 		if p.MintsDOI() {
 			primaries = append(primaries, p)
 		}
+		if !s.connected(p) {
+			notConnected = append(notConnected, p)
+		}
 	}
 	return indexView{
-		layout:     s.base("New upload"),
-		Publishers: primaries,
-		Form:       fv,
-		Errors:     map[string]string{},
-		WorkTypes:  publish.WorkTypes,
-		Licenses:   publish.Licenses,
-		MaxBytes:   s.cfg.MaxFileBytes,
+		layout:       s.base("New upload"),
+		Publishers:   primaries,
+		NotConnected: notConnected,
+		Form:         fv,
+		Errors:       map[string]string{},
+		WorkTypes:    publish.WorkTypes,
+		Licenses:     publish.Licenses,
+		MaxBytes:     s.cfg.MaxFileBytes,
 	}
 }
 
@@ -172,8 +184,11 @@ func (s *Server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		fields = verr.Fields
 	}
 	p, ok := s.publishers[fv.Primary]
-	if !ok || !p.MintsDOI() {
+	switch {
+	case !ok || !p.MintsDOI():
 		fields["primary"] = "Choose the repository that mints the DOI."
+	case !s.connected(p):
+		fields["primary"] = "Connect your " + p.Name() + " account on the Accounts page first."
 	}
 	switch {
 	case file == nil:
@@ -358,8 +373,15 @@ func userMessage(p publish.Publisher, err error) string {
 	var aerr *publish.APIError
 	switch {
 	case errors.Is(err, publish.ErrUnauthorized):
-		return name + " rejected the access token. Check that ZENODO_TOKEN is a personal access token from the same site " +
-			"(sandbox.zenodo.org for the sandbox) with the deposit:write and deposit:actions scopes, then restart Paperplane."
+		msg := name + " rejected the access token. It may have been revoked, or it lacks a required scope"
+		if p != nil {
+			if c, ok := p.(publish.Connectable); ok {
+				msg += " (" + strings.Join(c.TokenHelp().Scopes, ", ") + ")"
+			}
+		}
+		return msg + ". Connect the account again on the Accounts page with a new token."
+	case errors.Is(err, publish.ErrNotConnected):
+		return "Connect your " + name + " account on the Accounts page first."
 	case errors.Is(err, publish.ErrNotFound):
 		return "That draft or record was not found. It may have been deleted, or it belongs to another account."
 	case errors.Is(err, publish.ErrFileTooLarge):
